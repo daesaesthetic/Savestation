@@ -458,7 +458,8 @@ class App:
                 "imported_at": meta.get("imported_at", "Unknown"),
                 "group_name": meta.get("group_name", "Unsorted"),
                 "zip_copy": Path(meta["managed_zip_path"]) if meta.get("managed_zip_path") else None,
-                "original": Path(meta["original_download_path"]) if meta.get("original_download_path") else None}
+                "original": Path(meta["original_download_path"]) if meta.get("original_download_path") else None,
+                "associated_encrypted_files": meta.get("associated_encrypted_files", [])}
         self.session_rows.append(item)
         iid = str(len(self.session_rows)-1)
         self.tree.insert("", "end", iid=iid,
@@ -610,6 +611,7 @@ class App:
             "The following SaveStation files will be removed:",
             f"• Extracted save folder: {item['session']}",
             f"• Decrypted ZIP copy: {item.get('zip_copy') or 'No tracked copy'}",
+            *[f"• Associated encrypted ZIP: {path}" for path in item.get("associated_encrypted_files", [])],
             "",
             "Your original download and USB files are kept unless you choose otherwise."
         ]
@@ -647,6 +649,7 @@ class App:
 
         managed_root = ROOT.resolve()
         targets = [item["session"], item.get("zip_copy")]
+        targets.extend(item.get("associated_encrypted_files", []))
         if delete_original.get() and original:
             targets.append(original)
         try:
