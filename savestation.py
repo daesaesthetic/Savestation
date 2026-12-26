@@ -1,6 +1,5 @@
 import os
 import re
-import base64
 import sys
 import time
 import shutil
