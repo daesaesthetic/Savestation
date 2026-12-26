@@ -685,12 +685,10 @@ class App:
                 if not raw_path:
                     continue
                 path = Path(raw_path).resolve()
-                if path == managed_root or managed_root not in path.parents:
-                    if path == Path(original).resolve() if original else False:
-                        pass
-                    else:
-                        raise ValueError(f"Refusing to remove a path outside SaveStation storage: {path}")
-                if original and path == Path(original).resolve():
+                is_original_download = bool(original) and path == Path(original).resolve()
+                if not is_original_download and (path == managed_root or managed_root not in path.parents):
+                    raise ValueError(f"Refusing to remove a path outside SaveStation storage: {path}")
+                if is_original_download:
                     if path.parent != DOWNLOADS.resolve() or path.suffix.lower() != ".zip" or not path.name.lower().startswith("dec_"):
                         raise ValueError("The original decrypted ZIP is no longer directly inside Downloads. It was kept.")
                     if path.is_file():
