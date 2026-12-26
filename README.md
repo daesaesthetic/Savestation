@@ -18,10 +18,12 @@ It watches your Windows Downloads folder for HTOS ZIP files, sorts encrypted pac
 - Rename the actual extracted save folder, not just its display name.
 - Organize saves into named groups.
 - Attach an encrypted `saves_*.zip` to a save when you identify the matching package.
+- Attach a backup file or an entire backup folder to a save; SaveStation keeps a managed copy and leaves the original untouched.
+- Keep encrypted packages and backups organized under each save's named group.
 - Show when a save was added and when its save file was last changed.
 - Add an existing save folder manually if it was not detected automatically.
 - Open a save folder or locate its save file in Explorer.
-- Review all tracked files before removing a save, with original decrypted ZIP deletion off by default.
+- Review all tracked files before removing a save, including associated backups, with original Downloads ZIP deletion off by default.
 - Keep original downloads untouched during normal use.
 
 ## Requirements
