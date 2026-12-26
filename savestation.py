@@ -290,16 +290,16 @@ class App:
         manage_actions.pack(fill="x")
         for column in range(3):
             file_actions.grid_columnconfigure(column, weight=1, uniform="file-actions")
-        for column in range(5):
+        for column in range(3):
             manage_actions.grid_columnconfigure(column, weight=1, uniform="manage-actions")
         self._button(file_actions, "Find save file", self.locate_selected, True).grid(row=0, column=0, sticky="ew", padx=(0, 5))
         self._button(file_actions, "Copy file path", self.copy_selected).grid(row=0, column=1, sticky="ew", padx=5)
         self._button(file_actions, "Open save folder", self.open_session).grid(row=0, column=2, sticky="ew", padx=(5, 0))
         self._button(manage_actions, "Rename save", self.rename_selected).grid(row=0, column=0, sticky="ew", padx=(0, 5))
         self._button(manage_actions, "Change group", self.change_group).grid(row=0, column=1, sticky="ew", padx=5)
-        self._button(manage_actions, "Attach encrypted ZIP", self.attach_encrypted).grid(row=0, column=2, sticky="ew", padx=5)
-        self._button(manage_actions, "Attach backup", self.attach_backup).grid(row=0, column=3, sticky="ew", padx=5)
-        self._button(manage_actions, "Remove save", self.delete_selected).grid(row=0, column=4, sticky="ew", padx=(5, 0))
+        self._button(manage_actions, "Remove save", self.delete_selected).grid(row=0, column=2, sticky="ew", padx=(5, 0))
+        self._button(manage_actions, "Attach encrypted ZIP", self.attach_encrypted).grid(row=1, column=0, sticky="ew", padx=(0, 5), pady=(7, 0))
+        self._button(manage_actions, "Attach backup", self.attach_backup).grid(row=1, column=1, sticky="ew", padx=5, pady=(7, 0))
 
         tk.Label(right, text="SAVE DETAILS", bg=C["panel"], fg=C["gold"],
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=16, pady=(14, 8))
