@@ -16,6 +16,10 @@ jobs:
         uses: actions/checkout@v4
       - name: Create named download
         run: zip -r savestation.zip . -x '.git/*' 'Save Workstation/*' '*/__pycache__/*' '*.pyc'
+      - name: Move latest tag to this build
+        run: |
+          git tag -f latest "$GITHUB_SHA"
+          git push origin refs/tags/latest --force
       - name: Publish or update latest download
         uses: softprops/action-gh-release@v2
         with:
