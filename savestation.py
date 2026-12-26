@@ -557,27 +557,88 @@ class App:
         if not item:
             messagebox.showinfo(APP_NAME, "Select a save first.")
             return
-        confirm = messagebox.askyesno(
-            "Delete extracted session?",
-            f"Delete {item['save_id']} — {item['label']}?\\n\\n"
-            "This removes only the extracted session folder from Decrypted. "
-            "The original downloaded ZIP, the copied ZIP in Incoming, and anything on the USB drive are left untouched.\\n\\n"
-            "This cannot be undone.",
-            icon="warning", parent=self.root
-        )
-        if not confirm:
+
+        original = item.get("original")
+        delete_original = tk.BooleanVar(value=False)
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Remove save")
+        dialog.configure(bg=C["panel"])
+        dialog.transient(self.root)
+        dialog.grab_set()
+
+        tk.Label(dialog, text=f"Remove {item['save_id']} — {item['label']}?",
+                 bg=C["panel"], fg=C["ivory"], font=("Segoe UI Semibold", 11)).pack(anchor="w", padx=18, pady=(18, 10))
+        lines = [
+            "The following SaveStation files will be removed:",
+            f"• Extracted save folder: {item['session']}",
+            f"• Decrypted ZIP copy: {item.get('zip_copy') or 'No tracked copy'}",
+            "",
+            "Your original download and USB files are kept unless you choose otherwise."
+        ]
+        tk.Label(dialog, text="\n".join(lines), bg=C["panel"], fg=C["muted"],
+                 justify="left", wraplength=620).pack(anchor="w", padx=18)
+        if original:
+            tk.Checkbutton(dialog, text=f"Also delete the original ZIP from Downloads: {original}",
+                           variable=delete_original, bg=C["panel"], fg=C["ivory"],
+                           selectcolor=C["panel2"], activebackground=C["panel"],
+                           activeforeground=C["ivory"], wraplength=620,
+                           justify="left").pack(anchor="w", padx=18, pady=14)
+        approved = {"value": False}
+
+        def review_removal():
+            targets = [
+                ("Extracted save folder", item["session"]),
+                ("SaveStation ZIP copy", item.get("zip_copy"))
+            ]
+            if delete_original.get() and original:
+                targets.append(("Original Downloads ZIP", original))
+            preview = "\n".join(f"• {label}: {path}" for label, path in targets if path)
+            if messagebox.askyesno("Confirm removal", "This cannot be undone. Remove exactly these files?\n\n" + preview,
+                                   icon="warning", parent=dialog):
+                approved["value"] = True
+                dialog.destroy()
+
+        buttons = tk.Frame(dialog, bg=C["panel"])
+        buttons.pack(fill="x", padx=18, pady=(0, 18))
+        tk.Button(buttons, text="Cancel", command=dialog.destroy).pack(side="right", padx=(8, 0))
+        tk.Button(buttons, text="Review removal", command=review_removal,
+                  bg=C["red"], fg="white", relief="flat", padx=12, pady=7).pack(side="right")
+        self.root.wait_window(dialog)
+        if not approved["value"]:
             return
+
+        managed_root = ROOT.resolve()
+        targets = [item["session"], item.get("zip_copy")]
+        if delete_original.get() and original:
+            targets.append(original)
         try:
-            shutil.rmtree(item["session"])
+            for raw_path in targets:
+                if not raw_path:
+                    continue
+                path = Path(raw_path).resolve()
+                if path == managed_root or managed_root not in path.parents:
+                    if path == Path(original).resolve() if original else False:
+                        pass
+                    else:
+                        raise ValueError(f"Refusing to remove a path outside SaveStation storage: {path}")
+                if original and path == Path(original).resolve():
+                    if path.parent != DOWNLOADS.resolve() or path.suffix.lower() != ".zip":
+                        raise ValueError("The original download is no longer directly inside Downloads. It was kept.")
+                    if path.is_file():
+                        path.unlink()
+                elif path.exists():
+                    if path.is_dir():
+                        shutil.rmtree(path)
+                    elif path.is_file():
+                        path.unlink()
+            iid = self.tree.selection()[0]
+            self.tree.delete(iid)
+            self.session_rows[int(iid)] = None
+            self.detail_name.configure(text="No save selected")
+            self.detail_path.configure(text="Select a save to see its details.")
+            self.log(f"Removed {item['save_id']} and its tracked SaveStation files.")
         except Exception as e:
-            messagebox.showerror(APP_NAME, f"Could not delete the session folder:\\n{e}")
-            return
-        iid = self.tree.selection()[0]
-        self.tree.delete(iid)
-        self.session_rows[int(iid)] = None
-        self.detail_name.configure(text="No session selected")
-        self.detail_path.configure(text="Select a decrypted save to see its details.")
-        self.log(f"Deleted extracted session {item['save_id']}. Original ZIP files were preserved.")
+            messagebox.showerror(APP_NAME, f"Some files were kept because a safety check failed:\n{e}")
 
     def import_folder(self):
         chosen = filedialog.askdirectory(title="Choose a folder containing an existing PS4 save")
