@@ -175,13 +175,11 @@ class App:
         self.root.protocol("WM_DELETE_WINDOW", self.close)
 
     def _apply_app_icon(self):
-        icon_data = Path(__file__).parent / "assets" / "SaveStation.ico.b64"
+        icon_data = Path(__file__).parent / "assets" / "SaveStation.png.b64"
         try:
             encoded = icon_data.read_text(encoding="ascii").strip()
-            icon_path = Path(__file__).parent / "assets" / "SaveStation.ico"
-            if not icon_path.exists():
-                icon_path.write_bytes(base64.b64decode(encoded))
-            self.root.iconbitmap(str(icon_path))
+            self._app_icon = tk.PhotoImage(data=encoded)
+            self.root.iconphoto(True, self._app_icon)
         except Exception:
             pass
 
