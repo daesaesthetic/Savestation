@@ -630,6 +630,7 @@ class App:
                 ("Extracted save folder", item["session"]),
                 ("SaveStation ZIP copy", item.get("zip_copy"))
             ]
+            targets.extend(("Associated encrypted ZIP", path) for path in item.get("associated_encrypted_files", []))
             if delete_original.get() and original:
                 targets.append(("Original Downloads ZIP", original))
             preview = "\n".join(f"• {label}: {path}" for label, path in targets if path)
@@ -663,8 +664,8 @@ class App:
                     else:
                         raise ValueError(f"Refusing to remove a path outside SaveStation storage: {path}")
                 if original and path == Path(original).resolve():
-                    if path.parent != DOWNLOADS.resolve() or path.suffix.lower() != ".zip":
-                        raise ValueError("The original download is no longer directly inside Downloads. It was kept.")
+                    if path.parent != DOWNLOADS.resolve() or path.suffix.lower() != ".zip" or not path.name.lower().startswith("dec_"):
+                        raise ValueError("The original decrypted ZIP is no longer directly inside Downloads. It was kept.")
                     if path.is_file():
                         path.unlink()
                 elif path.exists():
