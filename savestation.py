@@ -536,13 +536,39 @@ class App:
         if not item:
             messagebox.showinfo(APP_NAME, "Select a save first.")
             return
-        group = simpledialog.askstring("Change group", "Enter a group name (for example, Seth):", initialvalue=item.get("group_name", "Unsorted"), parent=self.root)
+        group = simpledialog.askstring("Change group", "Enter a group name (for example, Seth):",
+                                       initialvalue=item.get("group_name", "Unsorted"), parent=self.root)
         if group is None:
             return
         group = group.strip()[:48]
         if not group:
             messagebox.showwarning(APP_NAME, "A group name cannot be empty.")
             return
+
+        linked = list(item.get("associated_encrypted_files", []))
+        safe_group = re.sub(r"[^A-Za-z0-9_-]+", "_", group)[:48] or "Unsorted"
+        new_paths = []
+        try:
+            for raw in linked:
+                source = Path(raw).resolve()
+                if ROOT.resolve() not in source.parents or not source.is_file():
+                    raise ValueError(f"An associated file is missing or outside SaveStation storage: {source}")
+                destination_dir = ROOT / "Groups" / safe_group / item["save_id"] / "Encrypted"
+                destination_dir.mkdir(parents=True, exist_ok=True)
+                destination = unique_path(destination_dir / source.name)
+                shutil.copy2(source, destination)
+                new_paths.append(destination)
+        except Exception as e:
+            for copied in new_paths:
+                copied.unlink(missing_ok=True)
+            messagebox.showerror(APP_NAME, f"The group was not changed because an associated file could not be moved safely: {e}")
+            return
+
+        for raw in linked:
+            old_path = Path(raw)
+            if old_path.exists() and ROOT.resolve() in old_path.resolve().parents:
+                old_path.unlink()
+        item["associated_encrypted_files"] = [str(path.resolve()) for path in new_paths]
         item["group_name"] = group
         meta_path = self._metadata_path(item["session"])
         try:
@@ -550,6 +576,7 @@ class App:
         except Exception:
             data = {}
         data["group_name"] = group
+        data["associated_encrypted_files"] = item["associated_encrypted_files"]
         meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         self.on_select()
         self.log(f"{item['save_id']} moved to group: {group}")
