@@ -271,6 +271,7 @@ class App:
         self._button(actions, "Open save folder", self.open_session).pack(side="left", padx=(8, 0))
         self._button(actions, "Rename save", self.rename_selected).pack(side="left", padx=(8, 0))
         self._button(actions, "Change group", self.change_group).pack(side="left", padx=(8, 0))
+        self._button(actions, "Attach encrypted ZIP", self.attach_encrypted).pack(side="left", padx=(8, 0))
         self._button(actions, "Remove save", self.delete_selected).pack(side="right")
 
         tk.Label(right, text="SAVE DETAILS", bg=C["panel"], fg=C["gold"],
@@ -551,6 +552,43 @@ class App:
         meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         self.on_select()
         self.log(f"{item['save_id']} moved to group: {group}")
+
+    def attach_encrypted(self):
+        item = self.selected()
+        if not item:
+            messagebox.showinfo(APP_NAME, "Select a save first.")
+            return
+        chosen = filedialog.askopenfilename(
+            title="Choose the encrypted saves ZIP to associate with this save",
+            initialdir=str(DOWNLOADS),
+            filetypes=[("Encrypted save ZIPs", "saves_*.zip"), ("ZIP files", "*.zip")]
+        )
+        if not chosen:
+            return
+        source = Path(chosen).resolve()
+        if not source.is_file() or not source.name.lower().startswith("saves_") or source.suffix.lower() != ".zip":
+            messagebox.showwarning(APP_NAME, "Choose an encrypted saves_*.zip file.")
+            return
+        safe_group = re.sub(r"[^A-Za-z0-9_-]+", "_", item.get("group_name", "Unsorted"))[:48] or "Unsorted"
+        group_dir = ROOT / "Groups" / safe_group / item["save_id"] / "Encrypted"
+        group_dir.mkdir(parents=True, exist_ok=True)
+        copied = unique_path(group_dir / source.name)
+        try:
+            shutil.copy2(source, copied)
+            meta_path = self._metadata_path(item["session"])
+            try:
+                data = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+            except Exception:
+                data = {}
+            linked = data.setdefault("associated_encrypted_files", [])
+            linked.append(str(copied.resolve()))
+            data["group_name"] = item.get("group_name", "Unsorted")
+            meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            item["associated_encrypted_files"] = linked
+            self.log(f"Encrypted ZIP associated with {item['save_id']}: {source.name}")
+            messagebox.showinfo(APP_NAME, "A copy of the encrypted ZIP is now linked to this save. The original download was left untouched.")
+        except Exception as e:
+            messagebox.showerror(APP_NAME, f"Could not attach that ZIP: {e}")
 
     def delete_selected(self):
         item = self.selected()
