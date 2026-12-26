@@ -112,9 +112,9 @@ class Workstation:
 
         name = source.name
         if name.lower().startswith("saves_"):
-            dest = self.root / "Incoming" / "Encrypted" / name
-            shutil.copy2(source, unique_path(dest))
-            return ("encrypted", name, None, None)
+            dest = unique_path(self.root / "Incoming" / "Encrypted" / name)
+            shutil.copy2(source, dest)
+            return ("encrypted", name, None, None, dest, source)
 
         if not name.lower().startswith("dec_"):
             return None
@@ -129,8 +129,8 @@ class Workstation:
             safe_extract(zip_copy, session)
             dat = find_dat(session)
             if dat:
-                return ("decrypted", name, session, dat)
-            return ("missing_dat", name, session, None)
+                return ("decrypted", name, session, dat, zip_copy, source)
+            return ("missing_dat", name, session, None, zip_copy, source)
         except Exception:
             shutil.rmtree(session, ignore_errors=True)
             raise
@@ -401,11 +401,11 @@ class App:
         self.log(f"Existing ZIP scan complete: {count} file(s) newly processed.")
 
     def handle_result(self, result):
-        kind, name, session, dat = result
+        kind, name, session, dat, zip_copy, original = result
         if kind == "encrypted":
-            self.log(f"Encrypted package preserved in Incoming/Encrypted: {name}")
+            self.log(f"Encrypted package copied to SaveStation: {name}")
         elif kind == "decrypted":
-            self.add_session(name, session, dat)
+            self.add_session(name, session, dat, zip_copy, original)
             self.log(f"Decrypted package extracted: {name} — found {dat.name}")
         else:
             self.log(f"Decrypted package extracted but no SDATA file was found: {name}")
@@ -413,7 +413,7 @@ class App:
     def _metadata_path(self, session):
         return session / "workstation_metadata.json"
 
-    def _read_or_create_metadata(self, session, source_name):
+    def _read_or_create_metadata(self, session, source_name, zip_copy=None, original=None):
         meta_path = self._metadata_path(session)
         data = {}
         if meta_path.exists():
@@ -439,6 +439,10 @@ class App:
         data["source_name"] = source_name
         data.setdefault("imported_at", datetime.now().strftime("%Y-%m-%d %H:%M"))
         data.setdefault("group_name", "Unsorted")
+        if zip_copy:
+            data["managed_zip_path"] = str(zip_copy.resolve())
+        if original:
+            data["original_download_path"] = str(original.resolve())
         try:
             data["last_edited_at"] = datetime.fromtimestamp(find_dat(session).stat().st_mtime).strftime("%Y-%m-%d %H:%M")
         except Exception:
@@ -446,12 +450,14 @@ class App:
         meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         return data
 
-    def add_session(self, name, session, dat):
-        meta = self._read_or_create_metadata(session, name)
+    def add_session(self, name, session, dat, zip_copy=None, original=None):
+        meta = self._read_or_create_metadata(session, name, zip_copy, original)
         item = {"name": name, "session": session, "dat": dat,
                 "save_id": meta["save_id"], "label": meta["label"],
                 "imported_at": meta.get("imported_at", "Unknown"),
-                "group_name": meta.get("group_name", "Unsorted")}
+                "group_name": meta.get("group_name", "Unsorted"),
+                "zip_copy": Path(meta["managed_zip_path"]) if meta.get("managed_zip_path") else None,
+                "original": Path(meta["original_download_path"]) if meta.get("original_download_path") else None}
         self.session_rows.append(item)
         iid = str(len(self.session_rows)-1)
         self.tree.insert("", "end", iid=iid,
