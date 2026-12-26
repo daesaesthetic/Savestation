@@ -270,6 +270,7 @@ class App:
         self._button(actions, "Copy file path", self.copy_selected).pack(side="left", padx=(8, 0))
         self._button(actions, "Open save folder", self.open_session).pack(side="left", padx=(8, 0))
         self._button(actions, "Rename save", self.rename_selected).pack(side="left", padx=(8, 0))
+        self._button(actions, "Change group", self.change_group).pack(side="left", padx=(8, 0))
         self._button(actions, "Remove save", self.delete_selected).pack(side="right")
 
         tk.Label(right, text="SAVE DETAILS", bg=C["panel"], fg=C["gold"],
@@ -501,17 +502,49 @@ class App:
             messagebox.showwarning(APP_NAME, "The save label cannot be empty.")
             return
         item["label"] = label[:60]
+        folder_name = re.sub(r"[^A-Za-z0-9 _-]+", "", item["label"]).strip().replace(" ", "_")[:48]
+        if folder_name and folder_name != item["session"].name:
+            destination = unique_path(item["session"].with_name(folder_name))
+            try:
+                item["session"].rename(destination)
+                item["session"] = destination
+                item["dat"] = find_dat(destination)
+            except OSError as e:
+                messagebox.showerror(APP_NAME, "The save name changed, but its folder could not be renamed: " + str(e))
         meta_path = self._metadata_path(item["session"])
         try:
             data = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
         except Exception:
             data = {}
-        data.update({"save_id": item["save_id"], "label": item["label"], "source_name": item["name"]})
+        data.update({"save_id": item["save_id"], "label": item["label"], "source_name": item["name"], "folder_name": item["session"].name})
         meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         iid = self.tree.selection()[0]
         self.tree.item(iid, values=(item["save_id"], item["label"], "READY", item["session"].name))
         self.on_select()
         self.log(f"{item['save_id']} label changed to: {item['label']}")
+
+    def change_group(self):
+        item = self.selected()
+        if not item:
+            messagebox.showinfo(APP_NAME, "Select a save first.")
+            return
+        group = simpledialog.askstring("Change group", "Enter a group name (for example, Seth):", initialvalue=item.get("group_name", "Unsorted"), parent=self.root)
+        if group is None:
+            return
+        group = group.strip()[:48]
+        if not group:
+            messagebox.showwarning(APP_NAME, "A group name cannot be empty.")
+            return
+        item["group_name"] = group
+        meta_path = self._metadata_path(item["session"])
+        try:
+            data = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+        except Exception:
+            data = {}
+        data["group_name"] = group
+        meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        self.on_select()
+        self.log(f"{item['save_id']} moved to group: {group}")
 
     def delete_selected(self):
         item = self.selected()
