@@ -18,6 +18,7 @@ A working list of planned improvements. Items are added and completed incrementa
 
 - [ ] Improve save identification using available metadata, beyond CUSA title ID.
 - [ ] Add duplicate detection and clearer session history.
+- [x] Attach backup files or folders to individual saves and include them in group changes and reviewed removal.
 - [ ] Add an editing-state workflow and backup handling.
 - [ ] Add a guided checklist for preparing files for HTOS `/encrypt`.
 - [ ] Validate encrypted output ZIPs without writing to USB.
