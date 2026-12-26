@@ -1,5 +1,6 @@
 import os
 import re
+import base64
 import sys
 import time
 import shutil
@@ -148,6 +149,7 @@ class App:
     def __init__(self, root):
         self.root = root
         self.root.title(f"{APP_NAME} — Your PS4 Save Library")
+        self._apply_app_icon()
         try:
             self.root.tk.call("tk", "scaling", max(1.0, self.root.winfo_fpixels("1i") / 72.0))
         except Exception:
@@ -171,6 +173,17 @@ class App:
         self._load_existing_sessions()
         self.log("SaveStation initialized. Downloads folder is being used as the intake location.")
         self.root.protocol("WM_DELETE_WINDOW", self.close)
+
+    def _apply_app_icon(self):
+        icon_data = Path(__file__).parent / "assets" / "SaveStation.ico.b64"
+        try:
+            encoded = icon_data.read_text(encoding="ascii").strip()
+            icon_path = Path(__file__).parent / "assets" / "SaveStation.ico"
+            if not icon_path.exists():
+                icon_path.write_bytes(base64.b64decode(encoded))
+            self.root.iconbitmap(str(icon_path))
+        except Exception:
+            pass
 
     def _build_style(self):
         style = ttk.Style()
@@ -229,17 +242,19 @@ class App:
         tk.Label(top, text="Completed HTOS downloads are sorted automatically from your Downloads folder.",
                  bg=C["panel"], fg=C["ivory"], font=("Segoe UI", 10)).pack(anchor="w", padx=18)
         controls = tk.Frame(top, bg=C["panel"])
-        controls.pack(fill="x", padx=18, pady=14)
-        self.start_btn = self._button(controls, "Start monitoring", self.start, True)
+        controls.pack(fill="x", padx=18, pady=(12, 14))
+        button_row = tk.Frame(controls, bg=C["panel"])
+        button_row.pack(fill="x")
+        self.start_btn = self._button(button_row, "Start monitoring", self.start, True)
         self.start_btn.pack(side="left")
-        self.stop_btn = self._button(controls, "Stop", self.stop)
+        self.stop_btn = self._button(button_row, "Stop", self.stop)
         self.stop_btn.pack(side="left", padx=(8, 0))
-        self._button(controls, "Open workstation folder", self.open_root).pack(side="left", padx=(8, 0))
-        self._button(controls, "Find existing downloads", self.process_existing).pack(side="left", padx=(8, 0))
-        self._button(controls, "Add existing folder", self.import_folder).pack(side="left", padx=(8, 0))
-        self.intake_note = tk.Label(controls, text=f"Watching: {DOWNLOADS}",
+        self._button(button_row, "Open workstation folder", self.open_root).pack(side="left", padx=(8, 0))
+        self._button(button_row, "Find existing downloads", self.process_existing).pack(side="left", padx=(8, 0))
+        self._button(button_row, "Add existing folder", self.import_folder).pack(side="left", padx=(8, 0))
+        self.intake_note = tk.Label(controls, text=f"Downloads location: {DOWNLOADS}",
                                     bg=C["panel"], fg=C["muted"], font=("Segoe UI", 8))
-        self.intake_note.pack(side="right")
+        self.intake_note.pack(anchor="w", pady=(9, 0))
 
         middle = tk.Frame(self.content, bg=C["bg"])
         middle.pack(fill="both", expand=True, padx=30)
@@ -265,14 +280,22 @@ class App:
         self.tree.bind("<<TreeviewSelect>>", self.on_select)
 
         actions = tk.Frame(left, bg=C["panel"])
-        actions.pack(fill="x", padx=14, pady=(0, 14))
-        self._button(actions, "Find save file", self.locate_selected, True).pack(side="left")
-        self._button(actions, "Copy file path", self.copy_selected).pack(side="left", padx=(8, 0))
-        self._button(actions, "Open save folder", self.open_session).pack(side="left", padx=(8, 0))
-        self._button(actions, "Rename save", self.rename_selected).pack(side="left", padx=(8, 0))
-        self._button(actions, "Change group", self.change_group).pack(side="left", padx=(8, 0))
-        self._button(actions, "Attach encrypted ZIP", self.attach_encrypted).pack(side="left", padx=(8, 0))
-        self._button(actions, "Remove save", self.delete_selected).pack(side="right")
+        actions.pack(fill="x", padx=14, pady=(2, 14))
+        file_actions = tk.Frame(actions, bg=C["panel"])
+        file_actions.pack(fill="x", pady=(0, 7))
+        manage_actions = tk.Frame(actions, bg=C["panel"])
+        manage_actions.pack(fill="x")
+        for column in range(3):
+            file_actions.grid_columnconfigure(column, weight=1, uniform="file-actions")
+        for column in range(4):
+            manage_actions.grid_columnconfigure(column, weight=1, uniform="manage-actions")
+        self._button(file_actions, "Find save file", self.locate_selected, True).grid(row=0, column=0, sticky="ew", padx=(0, 5))
+        self._button(file_actions, "Copy file path", self.copy_selected).grid(row=0, column=1, sticky="ew", padx=5)
+        self._button(file_actions, "Open save folder", self.open_session).grid(row=0, column=2, sticky="ew", padx=(5, 0))
+        self._button(manage_actions, "Rename save", self.rename_selected).grid(row=0, column=0, sticky="ew", padx=(0, 5))
+        self._button(manage_actions, "Change group", self.change_group).grid(row=0, column=1, sticky="ew", padx=5)
+        self._button(manage_actions, "Attach encrypted ZIP", self.attach_encrypted).grid(row=0, column=2, sticky="ew", padx=5)
+        self._button(manage_actions, "Remove save", self.delete_selected).grid(row=0, column=3, sticky="ew", padx=(5, 0))
 
         tk.Label(right, text="SAVE DETAILS", bg=C["panel"], fg=C["gold"],
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=16, pady=(14, 8))
@@ -658,13 +681,27 @@ class App:
         ]
         tk.Label(dialog, text="\n".join(lines), bg=C["panel"], fg=C["muted"],
                  justify="left", wraplength=620).pack(anchor="w", padx=18)
+        original_option = tk.Frame(dialog, bg=C["panel"])
+        original_option.pack(fill="x", padx=18, pady=(14, 12))
+        original_toggle = tk.Checkbutton(
+            original_option,
+            text="Also delete the original ZIP downloads from Downloads",
+            variable=delete_original, bg=C["panel"], fg=C["ivory"],
+            selectcolor=C["panel2"], activebackground=C["panel"],
+            activeforeground=C["ivory"], disabledforeground=C["muted2"],
+            font=("Segoe UI Semibold", 9), anchor="w",
+            state=("normal" if originals else "disabled")
+        )
+        original_toggle.pack(anchor="w")
         if originals:
-            original_list = "\n".join(str(path) for path in originals)
-            tk.Checkbutton(dialog, text="Also delete these original ZIP downloads from Downloads:\n" + original_list,
-                           variable=delete_original, bg=C["panel"], fg=C["ivory"],
-                           selectcolor=C["panel2"], activebackground=C["panel"],
-                           activeforeground=C["ivory"], wraplength=620,
-                           justify="left").pack(anchor="w", padx=18, pady=14)
+            tk.Label(original_option, text="Off by default. These originals are kept unless you turn this on:",
+                     bg=C["panel"], fg=C["muted"], font=("Segoe UI", 8)).pack(anchor="w", padx=(24, 0), pady=(3, 2))
+            tk.Label(original_option, text="\n".join(str(path) for path in originals),
+                     bg=C["panel"], fg=C["muted2"], font=("Consolas", 8),
+                     justify="left", wraplength=620).pack(anchor="w", padx=(24, 0))
+        else:
+            tk.Label(original_option, text="No original ZIP downloads are linked to this save.",
+                     bg=C["panel"], fg=C["muted"], font=("Segoe UI", 8)).pack(anchor="w", padx=(24, 0), pady=(3, 0))
         approved = {"value": False}
 
         def review_removal():
@@ -696,23 +733,29 @@ class App:
         if delete_original.get():
             targets.extend(originals)
         try:
+            # Validate every target before deleting anything to avoid partial removal.
+            validated = []
+            original_set = set(originals)
             for raw_path in targets:
                 if not raw_path:
                     continue
                 path = Path(raw_path).resolve()
-                is_original_download = path in originals
-                if not is_original_download and (path == managed_root or managed_root not in path.parents):
-                    raise ValueError(f"Refusing to remove a path outside SaveStation storage: {path}")
+                is_original_download = path in original_set
                 if is_original_download:
-                    if path.parent != DOWNLOADS.resolve() or path.suffix.lower() != ".zip" or not (path.name.lower().startswith("dec_") or path.name.lower().startswith("saves_")):
-                        raise ValueError("An original ZIP is no longer directly inside Downloads. It was kept.")
-                    if path.is_file():
-                        path.unlink()
-                elif path.exists():
-                    if path.is_dir():
-                        shutil.rmtree(path)
-                    elif path.is_file():
-                        path.unlink()
+                    if (path.parent != DOWNLOADS.resolve() or path.suffix.lower() != ".zip"
+                            or not (path.name.lower().startswith("dec_") or path.name.lower().startswith("saves_"))):
+                        raise ValueError(f"Original ZIP is no longer directly inside Downloads; it was kept: {path}")
+                elif path == managed_root or managed_root not in path.parents:
+                    raise ValueError(f"Refusing to remove a path outside SaveStation storage: {path}")
+                validated.append((path, is_original_download))
+
+            for path, is_original_download in validated:
+                if not path.exists():
+                    continue
+                if path.is_dir() and not is_original_download:
+                    shutil.rmtree(path)
+                elif path.is_file():
+                    path.unlink()
             iid = self.tree.selection()[0]
             self.tree.delete(iid)
             self.session_rows[int(iid)] = None
