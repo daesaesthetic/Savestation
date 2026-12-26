@@ -636,7 +636,9 @@ class App:
             messagebox.showinfo(APP_NAME, "Select a save first.")
             return
 
-        original = item.get("original")
+        originals = [Path(path).resolve() for path in item.get("originals", [])]
+        if not originals and item.get("original"):
+            originals = [Path(item["original"]).resolve()]
         delete_original = tk.BooleanVar(value=False)
         dialog = tk.Toplevel(self.root)
         dialog.title("Remove save")
@@ -656,8 +658,9 @@ class App:
         ]
         tk.Label(dialog, text="\n".join(lines), bg=C["panel"], fg=C["muted"],
                  justify="left", wraplength=620).pack(anchor="w", padx=18)
-        if original:
-            tk.Checkbutton(dialog, text=f"Also delete the original ZIP from Downloads: {original}",
+        if originals:
+            original_list = "\n".join(str(path) for path in originals)
+            tk.Checkbutton(dialog, text="Also delete these original ZIP downloads from Downloads:\n" + original_list,
                            variable=delete_original, bg=C["panel"], fg=C["ivory"],
                            selectcolor=C["panel2"], activebackground=C["panel"],
                            activeforeground=C["ivory"], wraplength=620,
@@ -670,8 +673,8 @@ class App:
                 ("SaveStation ZIP copy", item.get("zip_copy"))
             ]
             targets.extend(("Associated encrypted ZIP", path) for path in item.get("associated_encrypted_files", []))
-            if delete_original.get() and original:
-                targets.append(("Original Downloads ZIP", original))
+            if delete_original.get():
+                targets.extend(("Original Downloads ZIP", path) for path in originals)
             preview = "\n".join(f"• {label}: {path}" for label, path in targets if path)
             if messagebox.askyesno("Confirm removal", "This cannot be undone. Remove exactly these files?\n\n" + preview,
                                    icon="warning", parent=dialog):
@@ -690,19 +693,19 @@ class App:
         managed_root = ROOT.resolve()
         targets = [item["session"], item.get("zip_copy")]
         targets.extend(item.get("associated_encrypted_files", []))
-        if delete_original.get() and original:
-            targets.append(original)
+        if delete_original.get():
+            targets.extend(originals)
         try:
             for raw_path in targets:
                 if not raw_path:
                     continue
                 path = Path(raw_path).resolve()
-                is_original_download = bool(original) and path == Path(original).resolve()
+                is_original_download = path in originals
                 if not is_original_download and (path == managed_root or managed_root not in path.parents):
                     raise ValueError(f"Refusing to remove a path outside SaveStation storage: {path}")
                 if is_original_download:
-                    if path.parent != DOWNLOADS.resolve() or path.suffix.lower() != ".zip" or not path.name.lower().startswith("dec_"):
-                        raise ValueError("The original decrypted ZIP is no longer directly inside Downloads. It was kept.")
+                    if path.parent != DOWNLOADS.resolve() or path.suffix.lower() != ".zip" or not (path.name.lower().startswith("dec_") or path.name.lower().startswith("saves_")):
+                        raise ValueError("An original ZIP is no longer directly inside Downloads. It was kept.")
                     if path.is_file():
                         path.unlink()
                 elif path.exists():
