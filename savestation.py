@@ -213,8 +213,12 @@ class App:
     def _build_ui(self):
         # Layered canvas gives the app a bespoke architectural atmosphere.
         self.canvas = tk.Canvas(self.root, bg=C["bg"], highlightthickness=0)
-        self.canvas.pack(fill="both", expand=True)
+        self.scrollbar = ttk.Scrollbar(self.root, orient="vertical", command=self.canvas.yview)
+        self.canvas.configure(yscrollcommand=self.scrollbar.set)
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.scrollbar.pack(side="right", fill="y")
         self.canvas.bind("<Configure>", self._draw_backdrop)
+        self.canvas.bind_all("<MouseWheel>", self._on_mousewheel)
 
         self.content = tk.Frame(self.canvas, bg=C["bg"])
         self.canvas_window = self.canvas.create_window(0, 0, anchor="nw", window=self.content)
@@ -245,13 +249,15 @@ class App:
         controls.pack(fill="x", padx=18, pady=(12, 14))
         button_row = tk.Frame(controls, bg=C["panel"])
         button_row.pack(fill="x")
+        utility_row = tk.Frame(controls, bg=C["panel"])
+        utility_row.pack(fill="x", pady=(7, 0))
         self.start_btn = self._button(button_row, "Start monitoring", self.start, True)
         self.start_btn.pack(side="left")
         self.stop_btn = self._button(button_row, "Stop", self.stop)
         self.stop_btn.pack(side="left", padx=(8, 0))
         self._button(button_row, "Open workstation folder", self.open_root).pack(side="left", padx=(8, 0))
-        self._button(button_row, "Find existing downloads", self.process_existing).pack(side="left", padx=(8, 0))
-        self._button(button_row, "Add existing folder", self.import_folder).pack(side="left", padx=(8, 0))
+        self._button(utility_row, "Find existing downloads", self.process_existing).pack(side="left")
+        self._button(utility_row, "Add existing folder", self.import_folder).pack(side="left", padx=(8, 0))
         self.intake_note = tk.Label(controls, text=f"Downloads location: {DOWNLOADS}",
                                     bg=C["panel"], fg=C["muted"], font=("Segoe UI", 8))
         self.intake_note.pack(anchor="w", pady=(9, 0))
@@ -347,6 +353,12 @@ class App:
             except Exception:
                 pass
         canvas.coords(self.status, max(20, width - 28), height // 2)
+
+    def _on_mousewheel(self, event):
+        try:
+            self.canvas.yview_scroll(int(-1 * (event.delta / 120)), "units")
+        except Exception:
+            pass
 
     def _draw_backdrop(self, event=None):
         self.canvas.delete("backdrop")
