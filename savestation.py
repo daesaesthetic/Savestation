@@ -290,7 +290,7 @@ class App:
         manage_actions.pack(fill="x")
         for column in range(3):
             file_actions.grid_columnconfigure(column, weight=1, uniform="file-actions")
-        for column in range(4):
+        for column in range(5):
             manage_actions.grid_columnconfigure(column, weight=1, uniform="manage-actions")
         self._button(file_actions, "Find save file", self.locate_selected, True).grid(row=0, column=0, sticky="ew", padx=(0, 5))
         self._button(file_actions, "Copy file path", self.copy_selected).grid(row=0, column=1, sticky="ew", padx=5)
@@ -298,7 +298,8 @@ class App:
         self._button(manage_actions, "Rename save", self.rename_selected).grid(row=0, column=0, sticky="ew", padx=(0, 5))
         self._button(manage_actions, "Change group", self.change_group).grid(row=0, column=1, sticky="ew", padx=5)
         self._button(manage_actions, "Attach encrypted ZIP", self.attach_encrypted).grid(row=0, column=2, sticky="ew", padx=5)
-        self._button(manage_actions, "Remove save", self.delete_selected).grid(row=0, column=3, sticky="ew", padx=(5, 0))
+        self._button(manage_actions, "Attach backup", self.attach_backup).grid(row=0, column=3, sticky="ew", padx=5)
+        self._button(manage_actions, "Remove save", self.delete_selected).grid(row=0, column=4, sticky="ew", padx=(5, 0))
 
         tk.Label(right, text="SAVE DETAILS", bg=C["panel"], fg=C["gold"],
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=16, pady=(14, 8))
@@ -498,7 +499,8 @@ class App:
                 "zip_copy": Path(meta["managed_zip_path"]) if meta.get("managed_zip_path") else None,
                 "original": Path(meta["original_download_path"]) if meta.get("original_download_path") else None,
                 "originals": meta.get("original_download_paths", [meta["original_download_path"]] if meta.get("original_download_path") else []),
-                "associated_encrypted_files": meta.get("associated_encrypted_files", [])}
+                "associated_encrypted_files": meta.get("associated_encrypted_files", []),
+                "associated_backups": meta.get("associated_backups", [])}
         self.session_rows.append(item)
         iid = str(len(self.session_rows)-1)
         self.tree.insert("", "end", iid=iid,
@@ -532,7 +534,9 @@ class App:
             edited = datetime.fromtimestamp(item["dat"].stat().st_mtime).strftime("%Y-%m-%d %H:%M")
         except OSError:
             edited = "Unavailable"
-        self.detail_path.configure(text=f"Group: {item['group_name']}\nAdded: {item['imported_at']}\nLast edited: {edited}\n\nSave file: {item['dat']}\n\nFolder: {item['session']}")
+        encrypted_count = len(item.get("associated_encrypted_files", []))
+        backup_count = len(item.get("associated_backups", []))
+        self.detail_path.configure(text=f"Group: {item['group_name']}\nAdded: {item['imported_at']}\nLast edited: {edited}\nLinked encrypted ZIPs: {encrypted_count}\nBackups: {backup_count}\n\nSave file: {item['dat']}\n\nFolder: {item['session']}")
 
     def rename_selected(self):
         item = self.selected()
@@ -584,41 +588,72 @@ class App:
             messagebox.showwarning(APP_NAME, "A group name cannot be empty.")
             return
 
-        linked = list(item.get("associated_encrypted_files", []))
+        if group == item.get("group_name", "Unsorted"):
+            return
         safe_group = re.sub(r"[^A-Za-z0-9_-]+", "_", group)[:48] or "Unsorted"
-        new_paths = []
+        associations = {
+            "associated_encrypted_files": ("Encrypted", item.get("associated_encrypted_files", [])),
+            "associated_backups": ("Backups", item.get("associated_backups", [])),
+        }
+        copied_by_key = {}
+        created_paths = []
         try:
-            for raw in linked:
-                source = Path(raw).resolve()
-                if ROOT.resolve() not in source.parents or not source.is_file():
-                    raise ValueError(f"An associated file is missing or outside SaveStation storage: {source}")
-                destination_dir = ROOT / "Groups" / safe_group / item["save_id"] / "Encrypted"
-                destination_dir.mkdir(parents=True, exist_ok=True)
-                destination = unique_path(destination_dir / source.name)
-                shutil.copy2(source, destination)
-                new_paths.append(destination)
+            for key, (folder_name, linked_paths) in associations.items():
+                copied_by_key[key] = []
+                for raw in linked_paths:
+                    source_path = Path(raw).resolve()
+                    if ROOT.resolve() not in source_path.parents or not source_path.exists():
+                        raise ValueError(f"An associated item is missing or outside SaveStation storage: {source_path}")
+                    destination_dir = ROOT / "Groups" / safe_group / item["save_id"] / folder_name
+                    destination_dir.mkdir(parents=True, exist_ok=True)
+                    destination = unique_path(destination_dir / source_path.name)
+                    if source_path.is_dir():
+                        shutil.copytree(source_path, destination)
+                    else:
+                        shutil.copy2(source_path, destination)
+                    copied_by_key[key].append(str(destination.resolve()))
+                    created_paths.append(destination)
         except Exception as e:
-            for copied in new_paths:
-                copied.unlink(missing_ok=True)
-            messagebox.showerror(APP_NAME, f"The group was not changed because an associated file could not be moved safely: {e}")
+            for created in reversed(created_paths):
+                if created.is_dir():
+                    shutil.rmtree(created, ignore_errors=True)
+                else:
+                    created.unlink(missing_ok=True)
+            messagebox.showerror(APP_NAME, f"The group was not changed because an associated item could not be copied safely: {e}")
             return
 
-        for raw in linked:
-            old_path = Path(raw)
-            if old_path.exists() and ROOT.resolve() in old_path.resolve().parents:
-                old_path.unlink()
-        item["associated_encrypted_files"] = [str(path.resolve()) for path in new_paths]
-        item["group_name"] = group
         meta_path = self._metadata_path(item["session"])
         try:
             data = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
         except Exception:
             data = {}
         data["group_name"] = group
-        data["associated_encrypted_files"] = item["associated_encrypted_files"]
-        meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        for key, new_paths in copied_by_key.items():
+            data[key] = new_paths
+        try:
+            meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        except Exception as e:
+            for created in reversed(created_paths):
+                if created.is_dir():
+                    shutil.rmtree(created, ignore_errors=True)
+                else:
+                    created.unlink(missing_ok=True)
+            messagebox.showerror(APP_NAME, f"The group was not changed because its save details could not be updated: {e}")
+            return
+
+        for key, (_, old_paths) in associations.items():
+            for raw in old_paths:
+                old_path = Path(raw).resolve()
+                if ROOT.resolve() in old_path.parents and old_path.exists():
+                    if old_path.is_dir():
+                        shutil.rmtree(old_path)
+                    else:
+                        old_path.unlink()
+        item["associated_encrypted_files"] = copied_by_key["associated_encrypted_files"]
+        item["associated_backups"] = copied_by_key["associated_backups"]
+        item["group_name"] = group
         self.on_select()
-        self.log(f"{item['save_id']} moved to group: {group}")
+        self.log(f"{item['save_id']} and its linked files moved to group: {group}")
 
     def attach_encrypted(self):
         item = self.selected()
@@ -662,6 +697,60 @@ class App:
         except Exception as e:
             messagebox.showerror(APP_NAME, f"Could not attach that ZIP: {e}")
 
+    def attach_backup(self):
+        item = self.selected()
+        if not item:
+            messagebox.showinfo(APP_NAME, "Select a save first.")
+            return
+
+        choice = messagebox.askyesnocancel(
+            "Attach backup",
+            "Choose Yes to attach a backup file, or No to attach an entire backup folder.",
+            parent=self.root
+        )
+        if choice is None:
+            return
+        if choice:
+            chosen = filedialog.askopenfilename(
+                title="Choose a backup file",
+                initialdir=str(Path.home()),
+                filetypes=[("Common backup files", "*.zip *.7z *.rar *.dat *.bin *.sav"), ("All files", "*.*")]
+            )
+        else:
+            chosen = filedialog.askdirectory(title="Choose a backup folder", initialdir=str(Path.home()))
+        if not chosen:
+            return
+
+        source_path = Path(chosen).resolve()
+        if not source_path.exists() or source_path == ROOT.resolve() or ROOT.resolve() in source_path.parents:
+            messagebox.showwarning(APP_NAME, "Choose an existing backup outside the SaveStation folder.")
+            return
+
+        safe_group = re.sub(r"[^A-Za-z0-9_-]+", "_", item.get("group_name", "Unsorted"))[:48] or "Unsorted"
+        backup_dir = ROOT / "Groups" / safe_group / item["save_id"] / "Backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        destination = unique_path(backup_dir / source_path.name)
+        try:
+            if source_path.is_dir():
+                shutil.copytree(source_path, destination)
+            else:
+                shutil.copy2(source_path, destination)
+            meta_path = self._metadata_path(item["session"])
+            data = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.exists() else {}
+            linked = data.setdefault("associated_backups", [])
+            linked.append(str(destination.resolve()))
+            meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            item["associated_backups"] = linked
+            self.on_select()
+            self.log(f"Backup associated with {item['save_id']}: {source_path.name}")
+            messagebox.showinfo(APP_NAME, "A copy of the backup is now linked to this save. The original was left untouched.")
+        except Exception as e:
+            if destination.is_dir():
+                shutil.rmtree(destination, ignore_errors=True)
+            else:
+                destination.unlink(missing_ok=True)
+            messagebox.showerror(APP_NAME, f"Could not attach that backup: {e}")
+
     def delete_selected(self):
         item = self.selected()
         if not item:
@@ -685,6 +774,7 @@ class App:
             f"• Extracted save folder: {item['session']}",
             f"• Decrypted ZIP copy: {item.get('zip_copy') or 'No tracked copy'}",
             *[f"• Associated encrypted ZIP: {path}" for path in item.get("associated_encrypted_files", [])],
+            *[f"• Associated backup: {path}" for path in item.get("associated_backups", [])],
             "",
             "Your original download and USB files are kept unless you choose otherwise."
         ]
@@ -719,6 +809,7 @@ class App:
                 ("SaveStation ZIP copy", item.get("zip_copy"))
             ]
             targets.extend(("Associated encrypted ZIP", path) for path in item.get("associated_encrypted_files", []))
+            targets.extend(("Associated backup", path) for path in item.get("associated_backups", []))
             if delete_original.get():
                 targets.extend(("Original Downloads ZIP", path) for path in originals)
             preview = "\n".join(f"• {label}: {path}" for label, path in targets if path)
@@ -739,6 +830,7 @@ class App:
         managed_root = ROOT.resolve()
         targets = [item["session"], item.get("zip_copy")]
         targets.extend(item.get("associated_encrypted_files", []))
+        targets.extend(item.get("associated_backups", []))
         if delete_original.get():
             targets.extend(originals)
         try:
