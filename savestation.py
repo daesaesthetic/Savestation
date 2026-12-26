@@ -442,8 +442,14 @@ class App:
         data.setdefault("group_name", "Unsorted")
         if zip_copy:
             data["managed_zip_path"] = str(zip_copy.resolve())
+        original_paths = data.setdefault("original_download_paths", [])
+        if data.get("original_download_path") and data["original_download_path"] not in original_paths:
+            original_paths.append(data["original_download_path"])
         if original:
-            data["original_download_path"] = str(original.resolve())
+            resolved_original = str(original.resolve())
+            if resolved_original not in original_paths:
+                original_paths.append(resolved_original)
+            data["original_download_path"] = resolved_original
         try:
             data["last_edited_at"] = datetime.fromtimestamp(find_dat(session).stat().st_mtime).strftime("%Y-%m-%d %H:%M")
         except Exception:
@@ -459,6 +465,7 @@ class App:
                 "group_name": meta.get("group_name", "Unsorted"),
                 "zip_copy": Path(meta["managed_zip_path"]) if meta.get("managed_zip_path") else None,
                 "original": Path(meta["original_download_path"]) if meta.get("original_download_path") else None,
+                "originals": meta.get("original_download_paths", [meta["original_download_path"]] if meta.get("original_download_path") else []),
                 "associated_encrypted_files": meta.get("associated_encrypted_files", [])}
         self.session_rows.append(item)
         iid = str(len(self.session_rows)-1)
@@ -610,9 +617,14 @@ class App:
                 data = {}
             linked = data.setdefault("associated_encrypted_files", [])
             linked.append(str(copied.resolve()))
+            original_paths = data.setdefault("original_download_paths", [])
+            resolved_source = str(source)
+            if resolved_source not in original_paths:
+                original_paths.append(resolved_source)
             data["group_name"] = item.get("group_name", "Unsorted")
             meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
             item["associated_encrypted_files"] = linked
+            item["originals"] = original_paths
             self.log(f"Encrypted ZIP associated with {item['save_id']}: {source.name}")
             messagebox.showinfo(APP_NAME, "A copy of the encrypted ZIP is now linked to this save. The original download was left untouched.")
         except Exception as e:
