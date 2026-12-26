@@ -15,9 +15,13 @@ It watches your Windows Downloads folder for HTOS ZIP files, sorts encrypted pac
 - Safely extract decrypted ZIPs into individual save folders.
 - Find `SDATA000.DAT` (and legacy `SDATA.DAT`) for use with XenoKing.
 - Give each imported save a persistent ID and editable name.
+- Rename the actual extracted save folder, not just its display name.
+- Organize saves into named groups.
+- Attach an encrypted `saves_*.zip` to a save when you identify the matching package.
 - Show when a save was added and when its save file was last changed.
 - Add an existing save folder manually if it was not detected automatically.
 - Open a save folder or locate its save file in Explorer.
+- Review all tracked files before removing a save, with original decrypted ZIP deletion off by default.
 - Keep original downloads untouched during normal use.
 
 ## Requirements
@@ -88,7 +92,7 @@ Encryption and final USB preparation remain manual.
 
 ## Project status
 
-SaveStation is an actively developed personal-use utility. Automatic download detection and decrypted ZIP extraction have been tested with an actual HTOS package. Some planned library-management features are still in development.
+SaveStation is an actively developed personal-use utility. Automatic download detection and decrypted ZIP extraction have been tested with an actual HTOS package. Save grouping, manual folder import, encrypted ZIP associations, and reviewed removal are available in the current development version. Full Windows testing of migration and deletion is still required before treating this as a stable release.
 
 ## Development notes
 
