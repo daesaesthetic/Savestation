@@ -236,6 +236,7 @@ class App:
         self.stop_btn.pack(side="left", padx=(8, 0))
         self._button(controls, "Open workstation folder", self.open_root).pack(side="left", padx=(8, 0))
         self._button(controls, "Find existing downloads", self.process_existing).pack(side="left", padx=(8, 0))
+        self._button(controls, "Add existing folder", self.import_folder).pack(side="left", padx=(8, 0))
         self.intake_note = tk.Label(controls, text=f"Watching: {DOWNLOADS}",
                                     bg=C["panel"], fg=C["muted"], font=("Segoe UI", 8))
         self.intake_note.pack(side="right")
@@ -435,13 +436,21 @@ class App:
             match = re.search(r"(CUSA\d{5})", source_name, re.IGNORECASE)
             data["label"] = match.group(1).upper() if match else "Unlabelled save"
         data["source_name"] = source_name
+        data.setdefault("imported_at", datetime.now().strftime("%Y-%m-%d %H:%M"))
+        data.setdefault("group_name", "Unsorted")
+        try:
+            data["last_edited_at"] = datetime.fromtimestamp(find_dat(session).stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+        except Exception:
+            data.setdefault("last_edited_at", data["imported_at"])
         meta_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
         return data
 
     def add_session(self, name, session, dat):
         meta = self._read_or_create_metadata(session, name)
         item = {"name": name, "session": session, "dat": dat,
-                "save_id": meta["save_id"], "label": meta["label"]}
+                "save_id": meta["save_id"], "label": meta["label"],
+                "imported_at": meta.get("imported_at", "Unknown"),
+                "group_name": meta.get("group_name", "Unsorted")}
         self.session_rows.append(item)
         iid = str(len(self.session_rows)-1)
         self.tree.insert("", "end", iid=iid,
@@ -470,8 +479,12 @@ class App:
         item = self.selected()
         if not item:
             return
-        self.detail_name.configure(text=item["name"])
-        self.detail_path.configure(text=f"DAT: {item['dat']}\n\nSession: {item['session']}")
+        self.detail_name.configure(text=f"{item['label']}  ·  {item['save_id']}")
+        try:
+            edited = datetime.fromtimestamp(item["dat"].stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+        except OSError:
+            edited = "Unavailable"
+        self.detail_path.configure(text=f"Group: {item['group_name']}\nAdded: {item['imported_at']}\nLast edited: {edited}\n\nSave file: {item['dat']}\n\nFolder: {item['session']}")
 
     def rename_selected(self):
         item = self.selected()
@@ -526,6 +539,22 @@ class App:
         self.detail_name.configure(text="No session selected")
         self.detail_path.configure(text="Select a decrypted save to see its details.")
         self.log(f"Deleted extracted session {item['save_id']}. Original ZIP files were preserved.")
+
+    def import_folder(self):
+        chosen = filedialog.askdirectory(title="Choose a folder containing an existing PS4 save")
+        if not chosen:
+            return
+        folder = Path(chosen)
+        if not find_dat(folder):
+            messagebox.showwarning(APP_NAME, "I could not find SDATA000.DAT or SDATA.DAT in that folder.")
+            return
+        destination = unique_path(ROOT / "Decrypted" / f"Imported_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{folder.name}")
+        try:
+            shutil.copytree(folder, destination)
+            self.add_session(folder.name, destination, find_dat(destination))
+            self.log(f"Added a copy of the selected folder: {folder}")
+        except Exception as e:
+            messagebox.showerror(APP_NAME, f"Could not add that folder:\n{e}")
 
     def locate_selected(self):
         item = self.selected()
