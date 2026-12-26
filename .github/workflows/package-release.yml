@@ -1,0 +1,27 @@
+name: Build SaveStation download
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-zip:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Create named download
+        run: zip -r savestation.zip . -x '.git/*' 'Save Workstation/*' '*/__pycache__/*' '*.pyc'
+      - name: Publish or update latest download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: SaveStation Latest
+          make_latest: true
+          files: savestation.zip
+          overwrite_files: true
+          fail_on_unmatched_files: true
