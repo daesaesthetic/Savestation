@@ -10,12 +10,14 @@ import json
 from pathlib import Path
 from datetime import datetime
 import tkinter as tk
-from tkinter import ttk, messagebox
+from tkinter import ttk, messagebox, filedialog, simpledialog
 
 APP_NAME = "SAVESTATION"
 APP_SUBTITLE = "GAME SAVE MANAGEMENT WORKSTATION"
 DOWNLOADS = Path.home() / "Downloads"
-ROOT = Path.home() / "Documents" / "PS4 Save Workstation"
+APP_DIR = Path(__file__).resolve().parent
+ROOT = APP_DIR / "Save Workstation"
+LEGACY_ROOT = Path.home() / "Documents" / "PS4 Save Workstation"
 POLL_SECONDS = 3
 STABLE_CHECKS = 3
 STABLE_INTERVAL = 1.0
@@ -32,6 +34,24 @@ C = {
     "line": "#3B3E43", "green": "#8FB69A", "red": "#C77D78",
     "blue": "#9BB8D0"
 }
+
+def prepare_storage():
+    if not ROOT.exists() and LEGACY_ROOT.exists():
+        try:
+            shutil.move(str(LEGACY_ROOT), str(ROOT))
+        except OSError:
+            shutil.copytree(LEGACY_ROOT, ROOT, dirs_exist_ok=True)
+    ROOT.mkdir(parents=True, exist_ok=True)
+
+def enable_windows_dpi_awareness():
+    try:
+        import ctypes
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+    except Exception:
+        pass
 
 def safe_extract(zip_path: Path, destination: Path):
     destination.mkdir(parents=True, exist_ok=True)
@@ -127,7 +147,11 @@ def unique_path(path: Path):
 class App:
     def __init__(self, root):
         self.root = root
-        self.root.title(f"{APP_NAME} — {APP_SUBTITLE}")
+        self.root.title(f"{APP_NAME} — Your PS4 Save Library")
+        try:
+            self.root.tk.call("tk", "scaling", max(1.0, self.root.winfo_fpixels("1i") / 72.0))
+        except Exception:
+            pass
         self.root.geometry("1120x760")
         self.root.minsize(920, 650)
         self.root.configure(bg=C["bg"])
@@ -200,7 +224,7 @@ class App:
 
         top = self._panel(self.content)
         top.pack(fill="x", padx=30, pady=(0, 14))
-        tk.Label(top, text="DOWNLOAD INTAKE", bg=C["panel"], fg=C["gold"],
+        tk.Label(top, text="DOWNLOADS", bg=C["panel"], fg=C["gold"],
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=18, pady=(14, 4))
         tk.Label(top, text="Completed HTOS downloads are sorted automatically from your Downloads folder.",
                  bg=C["panel"], fg=C["ivory"], font=("Segoe UI", 10)).pack(anchor="w", padx=18)
@@ -211,7 +235,7 @@ class App:
         self.stop_btn = self._button(controls, "Stop", self.stop)
         self.stop_btn.pack(side="left", padx=(8, 0))
         self._button(controls, "Open workstation folder", self.open_root).pack(side="left", padx=(8, 0))
-        self._button(controls, "Process existing ZIPs", self.process_existing).pack(side="left", padx=(8, 0))
+        self._button(controls, "Find existing downloads", self.process_existing).pack(side="left", padx=(8, 0))
         self.intake_note = tk.Label(controls, text=f"Watching: {DOWNLOADS}",
                                     bg=C["panel"], fg=C["muted"], font=("Segoe UI", 8))
         self.intake_note.pack(side="right")
@@ -224,7 +248,7 @@ class App:
         right.pack(side="right", fill="y", padx=(8, 0))
         right.pack_propagate(False)
 
-        tk.Label(left, text="DECRYPTED SAVES", bg=C["panel"], fg=C["gold"],
+        tk.Label(left, text="YOUR SAVES", bg=C["panel"], fg=C["gold"],
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=16, pady=(14, 8))
         cols = ("identifier", "label", "status", "session")
         self.tree = ttk.Treeview(left, columns=cols, show="headings", selectmode="browse")
@@ -241,11 +265,11 @@ class App:
 
         actions = tk.Frame(left, bg=C["panel"])
         actions.pack(fill="x", padx=14, pady=(0, 14))
-        self._button(actions, "Locate DAT", self.locate_selected, True).pack(side="left")
-        self._button(actions, "Copy DAT path", self.copy_selected).pack(side="left", padx=(8, 0))
-        self._button(actions, "Open session folder", self.open_session).pack(side="left", padx=(8, 0))
-        self._button(actions, "Rename label", self.rename_selected).pack(side="left", padx=(8, 0))
-        self._button(actions, "Delete session", self.delete_selected).pack(side="right")
+        self._button(actions, "Find save file", self.locate_selected, True).pack(side="left")
+        self._button(actions, "Copy file path", self.copy_selected).pack(side="left", padx=(8, 0))
+        self._button(actions, "Open save folder", self.open_session).pack(side="left", padx=(8, 0))
+        self._button(actions, "Rename save", self.rename_selected).pack(side="left", padx=(8, 0))
+        self._button(actions, "Remove save", self.delete_selected).pack(side="right")
 
         tk.Label(right, text="SAVE DETAILS", bg=C["panel"], fg=C["gold"],
                  font=("Segoe UI", 9, "bold")).pack(anchor="w", padx=16, pady=(14, 8))
@@ -253,7 +277,7 @@ class App:
                                     fg=C["ivory"], font=("Segoe UI Semibold", 10),
                                     wraplength=255, justify="left")
         self.detail_name.pack(anchor="w", padx=16, pady=(4, 8))
-        self.detail_path = tk.Label(right, text="Select a decrypted save to see its details.",
+        self.detail_path = tk.Label(right, text="Select a save to see its details.",
                                     bg=C["panel"], fg=C["muted"], font=("Segoe UI", 8),
                                     wraplength=255, justify="left")
         self.detail_path.pack(anchor="w", padx=16)
@@ -540,7 +564,8 @@ class App:
 
 if __name__ == "__main__":
     if os.name != "nt":
-        print("This workstation app is designed for Windows.")
+        print("SaveStation is designed for Windows.")
         sys.exit(1)
-    ROOT.mkdir(parents=True, exist_ok=True)
+    enable_windows_dpi_awareness()
+    prepare_storage()
     App(tk.Tk()).root.mainloop()
