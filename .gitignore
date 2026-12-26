@@ -1,0 +1,41 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+env/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp
+*.part
+*.crdownload
+
+# PS4 save data and archives — never commit real saves
+*.DAT
+*.dat
+*.bin
+saves_*.zip
+dec_*.zip
+*.sav
+
+# Local workstation data (if created inside the repository by mistake)
+Incoming/
+Decrypted/
+Editing/
+Ready for Encryption/
+Encrypted/
+Backups/
+Errors/
+PS4 Save Workstation/
