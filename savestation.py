@@ -13,7 +13,7 @@ import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, simpledialog
 
 APP_NAME = "SAVESTATION"
-APP_SUBTITLE = "GAME SAVE MANAGEMENT WORKSTATION"
+APP_SUBTITLE = "YOUR PS4 SAVE LIBRARY"
 DOWNLOADS = Path.home() / "Downloads"
 APP_DIR = Path(__file__).resolve().parent
 ROOT = APP_DIR / "Save Workstation"
